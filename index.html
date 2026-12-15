@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#071426">
+<meta name="description" content="RYoung Visual AI — reconhecimento visual em português.">
+<link rel="manifest" href="manifest.webmanifest">
+<title>RYoung Visual AI</title>
+<style>
+:root{--bg:#071426;--panel:#10243d;--cyan:#16c9f5;--gold:#f5c542;--txt:#f4f8ff;--muted:#a9bbcf;--green:#20d58a}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#071426,#0b1d32 65%,#071426);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:22px 18px 14px;text-align:center} .mark{width:66px;height:66px;border:2px solid var(--cyan);border-radius:20px;display:grid;place-items:center;margin:auto auto 10px;font-weight:900;font-size:26px;color:var(--gold);box-shadow:0 0 24px #16c9f566}
+h1{font-size:25px;letter-spacing:1.5px;margin:4px 0}.tag{color:var(--cyan);font-size:13px}
+main{max-width:650px;margin:auto;padding:0 14px 28px}.card{background:#10243de8;border:1px solid #23415e;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 10px 28px #0003}
+h2{font-size:17px;margin:0 0 12px}.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button,.filelabel{border:0;border-radius:13px;padding:14px 12px;font-weight:700;font-size:14px;cursor:pointer;text-align:center}
+.primary{background:var(--cyan);color:#031321}.secondary{background:#1b3857;color:var(--txt);border:1px solid #315574}.gold{background:var(--gold);color:#241900}
+button:disabled{opacity:.45;cursor:not-allowed}
+.stage{position:relative;background:#020812;border-radius:14px;overflow:hidden;min-height:210px;display:grid;place-items:center}
+video,canvas#view{width:100%;display:block;max-height:65vh;object-fit:contain}
+.placeholder{color:var(--muted);padding:35px 18px;text-align:center;font-size:14px}
+#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.status{font-size:13px;color:var(--muted);margin-top:10px;line-height:1.45}
+.results{display:grid;gap:8px}.item{display:flex;justify-content:space-between;gap:10px;background:#0a1a2d;border:1px solid #28445f;padding:10px 12px;border-radius:11px;font-size:14px}
+.pill{color:var(--green);font-weight:700}.small{font-size:12px;color:var(--muted)}
+.history-entry{font-size:13px;padding:9px 0;border-bottom:1px solid #28445f}.history-entry:last-child{border:0}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 18px 24px}
+input[type=file]{display:none}.wide{width:100%;margin-top:10px}
+@media(max-width:380px){.actions{grid-template-columns:1fr}h1{font-size:22px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="mark">RY</div>
+  <h1>RYOUNG VISUAL AI</h1>
+  <div class="tag">Ver. Reconhecer. Identificar.</div>
+</header>
+<main>
+  <section class="card">
+    <h2>Reconhecimento visual</h2>
+    <div class="actions">
+      <button class="primary" id="start">📷 Abrir câmara</button>
+      <label class="filelabel secondary" for="photo">🖼️ Analisar fotografia</label>
+      <input id="photo" type="file" accept="image/*" capture="environment">
+      <button class="secondary" id="stop" disabled>Parar câmara</button>
+      <button class="gold" id="mining">⛏️ Modo mineração</button>
+    </div>
+    <div class="stage" style="margin-top:13px">
+      <div class="placeholder" id="placeholder">A câmara ou a fotografia analisada aparecerá aqui.</div>
+      <video id="video" autoplay playsinline muted hidden></video>
+      <canvas id="view" hidden></canvas>
+      <canvas id="overlay"></canvas>
+    </div>
+    <div class="status" id="status">Estado: pronto. Para usar a câmara, permita o acesso quando o navegador perguntar.</div>
+  </section>
+  <section class="card">
+    <h2>Objetos identificados</h2>
+    <div id="results" class="results"><div class="small">Ainda não há deteções.</div></div>
+    <div class="small" style="margin-top:10px">A percentagem indica a confiança estimada pelo modelo, não uma garantia de identificação.</div>
+  </section>
+  <section class="card">
+    <h2>Histórico desta sessão</h2>
+    <div id="history" class="small">O histórico aparecerá aqui.</div>
+    <button class="secondary wide" id="clear">Limpar histórico</button>
+  </section>
+  <section class="card" style="text-align:center">
+    <img src="criador.png" alt="Fotografia do criador do RYoung Visual AI" style="width:112px;height:112px;object-fit:cover;border-radius:50%;border:3px solid #16c9f5">
+    <h2 style="margin-top:10px">Sobre o criador</h2>
+    <p class="small">Projeto RYoung Visual AI</p>
+    <p class="small">Protótipo inicial de reconhecimento visual em português. Esta versão usa um modelo geral de objetos. O modo mineração é uma área de desenvolvimento: capacetes, coletes, máquinas e minerais específicos exigem treino e validação com imagens próprias.</p>
+  </section>
+</main>
+<footer>RYoung Visual AI · Protótipo inicial · Processamento no navegador após carregar o modelo.</footer>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3"></script>
+<script>
+const $=id=>document.getElementById(id);
+const translations={
+ person:"Pessoa",bottle:"Garrafa",car:"Carro",chair:"Cadeira","cell phone":"Telemóvel",
+ dog:"Cão",cat:"Gato",bicycle:"Bicicleta",bus:"Autocarro",motorcycle:"Motorizada",
+ laptop:"Computador portátil",cup:"Chávena",book:"Livro",backpack:"Mochila",
+ handbag:"Mala",umbrella:"Guarda-chuva",knife:"Faca",spoon:"Colher",fork:"Garfo",
+ banana:"Banana",apple:"Maçã",orange:"Laranja",sports_ball:"Bola",tv:"Televisor",
+ keyboard:"Teclado",mouse:"Rato",bowl:"Tigela",potted_plant:"Planta em vaso",
+ truck:"Camião",train:"Comboio",boat:"Barco",horse:"Cavalo",sheep:"Ovelha",
+ cow:"Vaca",bird:"Pássaro",elephant:"Elefante",bear:"Urso",zebra:"Zebra",
+ giraffe:"Girafa",suitcase:"Mala de viagem",clock:"Relógio",scissors:"Tesoura",
+ toothbrush:"Escova de dentes",remote:"Comando",oven:"Forno",refrigerator:"Frigorífico"
+};
+let model=null,stream=null,timer=null,history=[];
+const video=$("video"), overlay=$("overlay"), ctx=overlay.getContext("2d");
+async function loadModel(){
+ if(model)return model;
+ $("status").textContent="Estado: a carregar o modelo de reconhecimento. A primeira carga pode demorar e exige internet.";
+ model=await cocoSsd.load();
+ $("status").textContent="Estado: modelo carregado. Pronto para analisar.";
+ return model;
+}
+function showResults(preds){
+ const unique=preds.slice(0,12);
+ $("results").innerHTML=unique.length?unique.map(p=>{
+ const label=translations[p.class]||p.class;
+ return `<div class="item"><span>${label}</span><span class="pill">${(p.score*100).toFixed(1).replace(".",",")}%</span></div>`;
+ }).join(""):'<div class="small">Nenhum objeto reconhecido nesta análise.</div>';
+ if(unique.length){
+  history.unshift(new Date().toLocaleTimeString("pt-PT")+" — "+unique.map(p=>translations[p.class]||p.class).join(", "));
+  history=history.slice(0,8);
+  $("history").innerHTML=history.map(x=>`<div class="history-entry">${x}</div>`).join("");
+ }
+}
+function draw(preds,w,h){
+ const rect=overlay.getBoundingClientRect(),sx=rect.width/w,sy=rect.height/h;
+ overlay.width=Math.round(rect.width*devicePixelRatio);overlay.height=Math.round(rect.height*devicePixelRatio);
+ ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);ctx.clearRect(0,0,rect.width,rect.height);
+ ctx.lineWidth=2;ctx.font="bold 14px system-ui";
+ preds.forEach(p=>{
+  const [x,y,bw,bh]=p.bbox,xx=x*sx,yy=y*sy,ww=bw*sx,hh=bh*sy;
+  const name=translations[p.class]||p.class;
+  ctx.strokeStyle="#19e59a";ctx.strokeRect(xx,yy,ww,hh);
+  const text=name+" "+(p.score*100).toFixed(0)+"%";
+  ctx.fillStyle="#19e59a";const tw=ctx.measureText(text).width+10;
+  ctx.fillRect(xx,Math.max(0,yy-23),tw,23);ctx.fillStyle="#041323";ctx.fillText(text,xx+5,Math.max(16,yy-7));
+ });
+}
+async function detectVideo(){
+ if(!model||!stream)return;
+ try{const preds=await model.detect(video);draw(preds,video.videoWidth,video.videoHeight);showResults(preds);}
+ catch(e){$("status").textContent="Não foi possível analisar a imagem: "+e.message;}
+}
+$("start").onclick=async()=>{
+ try{
+  await loadModel();
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+  video.srcObject=stream;video.hidden=false;$("placeholder").hidden=true;$("view").hidden=true;
+  $("start").disabled=true;$("stop").disabled=false;
+  await video.play();$("status").textContent="Estado: câmara ativa. A analisar continuamente.";
+  timer=setInterval(detectVideo,1200);
+ }catch(e){$("status").textContent="Não foi possível abrir a câmara. Verifique a permissão e use a aplicação num endereço HTTPS. Detalhe: "+e.message;}
+};
+$("stop").onclick=()=>{
+ if(timer)clearInterval(timer);timer=null;
+ if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.hidden=true;
+ $("start").disabled=false;$("stop").disabled=true;ctx.clearRect(0,0,overlay.width,overlay.height);
+ $("placeholder").hidden=false;$("placeholder").textContent="Câmara parada.";
+ $("status").textContent="Estado: câmara parada.";
+};
+$("photo").onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+  await loadModel();if(timer)clearInterval(timer);timer=null;
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+  $("start").disabled=false;$("stop").disabled=true;video.hidden=true;
+  const img=new Image(),url=URL.createObjectURL(file);
+  img.onload=async()=>{
+   $("placeholder").hidden=true;$("view").hidden=false;
+   const c=$("view"),maxW=1000,scale=Math.min(1,maxW/img.width);
+   c.width=img.width*scale;c.height=img.height*scale;
+   c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+   overlay.style.position="absolute";overlay.style.width="100%";overlay.style.height="100%";
+   const preds=await model.detect(c);draw(preds,c.width,c.height);showResults(preds);
+   $("status").textContent="Estado: fotografia analisada.";
+   URL.revokeObjectURL(url);
+  };img.src=url;
+ }catch(err){$("status").textContent="Erro na análise: "+err.message;}
+ e.target.value="";
+};
+$("mining").onclick=()=>{$("status").textContent="Modo mineração: esta versão ainda não reconhece com fiabilidade capacetes, coletes, minerais ou equipamentos específicos. Será necessário treinar um modelo especializado."};
+$("clear").onclick=()=>{history=[];$("history").textContent="O histórico aparecerá aqui.";};
+if("serviceWorker" in navigator && location.protocol.startsWith("http"))navigator.serviceWorker.register("./sw.js").catch(()=>{});
+</script>
+</body>
+</html>
